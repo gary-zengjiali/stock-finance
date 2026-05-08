@@ -1,0 +1,12 @@
+server:
+  port: ${serverPort:8884}
+spring:
+  profiles:
+    active: ${profilesActive:dev}
+  application:
+    name: stock-finance
+  data:
+    mongodb:
+      uri: mongodb://root:123456@192.168.80.141:27017/myTest
+      username: root
+      password: 123456

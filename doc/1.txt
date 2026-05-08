@@ -1,0 +1,9 @@
+target.setEndDate(source.getEndDate());
+target.setRoeWeighted(source.getRoeWeighted());
+target.setNetProfitRatio(source.getNetProfitRatio());
+target.setGrossIncomeRatio(source.getGrossIncomeRatio());
+target.setNetProfit(source.getNetProfit());
+target.setNetProfitCut(source.getNetProfitCut());
+target.setOperatingProfitRatio(source.getOperatingProfitRatio());
+target.setDebtAssetsRatio(source.getDebtAssetsRatio());
+target.setRoa(source.getRoa());
