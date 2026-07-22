@@ -103,7 +103,8 @@ public class DCExportTest {
 
     private List<StockQuery> init() {
         List<StockQuery> list = new ArrayList<>();
-        // list.add(new StockQuery("300590", "移为通信", XQQuarterType.ALL, PluginType.XQ));
+//         list.add(new StockQuery("600808", "马钢股份", XQQuarterType.ALL, PluginType.DC));
+//         list.add(new StockQuery("300590", "移为通信", XQQuarterType.ALL, PluginType.DC));
         // list.add(new StockQuery("300782", "卓胜微", XQQuarterType.ALL, PluginType.XQ));
         // 新股
 
@@ -119,7 +120,7 @@ public class DCExportTest {
         // list.add(new StockQuery("301206", "三元生物", FUTUQuarterType, PluginType.XQ));
         // list.add(new StockQuery("300972", "万辰生物" , FUTUQuarterType, PluginType.XQ));
         // list.add(new StockQuery("605086", "龙高股份" , FUTUQuarterType, PluginType.XQ));
-        list.add(new StockQuery("603983", "丸美股份", XQQuarterType.ALL, PluginType.DC));
+//        list.add(new StockQuery("603983", "丸美股份", XQQuarterType.ALL, PluginType.DC));
 //        list.add(new StockQuery("603605", "珀莱雅", XQQuarterType.ALL, PluginType.DC));
         // list.add(new StockQuery("688677", "海泰新光" , FUTUQuarterType, PluginType.XQ));
         // list.add(new StockQuery("688131", "皓元医药" , FUTUQuarterType, PluginType.XQ));
@@ -150,7 +151,8 @@ public class DCExportTest {
         // list.add(new StockQuery("600009", "上海机场", FUTUQuarterType, PluginType.XQ));
         // list.add(new StockQuery("002643", "万润股份", FUTUQuarterType, PluginType.XQ));
         // 极品公司
-        // list.add(new StockQuery("600519", "茅台" , XQQuarterType.ALL, PluginType.DC));
+//         list.add(new StockQuery("600036", "招商银行" , XQQuarterType.ALL, PluginType.DC));
+         list.add(new StockQuery("600519", "茅台" , XQQuarterType.ALL, PluginType.DC));
         // list.add(new StockQuery("300595", "欧普康视" , FUTUQuarterType, PluginType.XQ));
         // list.add(new StockQuery("688198", "佰仁医疗", FUTUQuarterType.ALL, PluginType.XQ));
 //        list.add(new StockQuery("688016", "心脉医疗", XQQuarterType.ALL, PluginType.DC));
