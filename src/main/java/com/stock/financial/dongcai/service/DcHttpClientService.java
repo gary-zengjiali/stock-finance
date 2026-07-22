@@ -3,6 +3,8 @@ package com.stock.financial.dongcai.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Resource;
 
@@ -11,6 +13,7 @@ import org.springframework.web.client.RestTemplate;
 
 import com.alibaba.fastjson.JSON;
 import com.stock.financial.dto.dc.*;
+import com.stock.financial.model.enums.DcCompanyType;
 import com.stock.financial.model.enums.IncomeQueryType;
 import com.stock.financial.utils.DateUtil;
 import com.stock.financial.utils.HttpClientUtils;
@@ -28,8 +31,12 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class DcHttpClientService {
 
+    private static final String F10_BASE_URL = "http://f10.eastmoney.com/NewFinanceAnalysis/";
+
     @Resource
     private RestTemplate restTemplate;
+
+    private final Map<String, DcCompanyType> companyTypeCache = new ConcurrentHashMap<>();
 
     /**
      * 利润表
@@ -71,12 +78,30 @@ public class DcHttpClientService {
      * @return 年份
      */
     public DateDTO getDates(IncomeQueryType type, String code) {
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/lrbDateAjaxNew?companyType=4&reportDateType=%s&code=%s";
-        String result = restTemplate.getForObject(String.format(url, type.ordinal(), code), String.class);
+        DcCompanyType companyType = resolveCompanyType(type, code);
+        return getDates(type, code, companyType);
+    }
+
+    private DateDTO getDates(IncomeQueryType type, String code, DcCompanyType companyType) {
+        String url = F10_BASE_URL + "lrbDateAjaxNew?companyType=%s&reportDateType=%s&code=%s";
+        String result = restTemplate.getForObject(String.format(url, companyType.getVal(), type.ordinal(), code),
+                                                  String.class);
         DongcaiResponseDTO<DateDataDTO> response = JSON.parseObject(result, DongcaiResponseDTO.class);
         assert response != null;
         checkResponse(response, code);
         return JSON.parseObject(result, DateDTO.class);
+    }
+
+    private DcCompanyType resolveCompanyType(IncomeQueryType type, String code) {
+        return companyTypeCache.computeIfAbsent(code, stockCode -> {
+            for (DcCompanyType companyType : DcCompanyType.values()) {
+                DateDTO dateDTO = getDates(type, stockCode, companyType);
+                if (dateDTO != null && dateDTO.getData() != null && !dateDTO.getData().isEmpty()) {
+                    return companyType;
+                }
+            }
+            return DcCompanyType.GENERAL;
+        });
     }
 
     /**

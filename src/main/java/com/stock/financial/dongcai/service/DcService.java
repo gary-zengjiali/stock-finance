@@ -3,6 +3,8 @@ package com.stock.financial.dongcai.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Resource;
 
@@ -15,6 +17,7 @@ import com.alibaba.fastjson.JSON;
 import com.stock.financial.dto.dc.*;
 import com.stock.financial.model.*;
 import com.stock.financial.model.enums.DateReportType;
+import com.stock.financial.model.enums.DcCompanyType;
 import com.stock.financial.model.enums.KeyIndicatorType;
 import com.stock.financial.model.enums.ReportDateType;
 import com.stock.financial.model.enums.ReportType;
@@ -35,11 +38,15 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class DcService {
 
+    private static final String F10_BASE_URL = "http://f10.eastmoney.com/NewFinanceAnalysis/";
+
     @Resource
     private RestTemplate           restTemplate;
 
     @Resource
     private FinanceAnalysisService financeAnalysisService;
+
+    private final Map<String, DcCompanyType> companyTypeCache = new ConcurrentHashMap<>();
 
     /**
      * 资产负债表
@@ -219,12 +226,36 @@ public class DcService {
      * @return 年份
      */
     public DateDTO getDates(DateReportType reportDateType, String code) {
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/lrbDateAjaxNew?companyType=4&reportDateType=%s&code=%s";
-        String result = restTemplate.getForObject(String.format(url, reportDateType.getCode(), code), String.class);
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
+        return getDates(reportDateType, code, companyType);
+    }
+
+    private DateDTO getDates(DateReportType reportDateType, String code, DcCompanyType companyType) {
+        String url = F10_BASE_URL + "lrbDateAjaxNew?companyType=%s&reportDateType=%s&code=%s";
+        String result = restTemplate.getForObject(String.format(url, companyType.getVal(), reportDateType.getCode(),
+                                                                code), String.class);
         DongcaiResponseDTO<DateDataDTO> response = JSON.parseObject(result, DongcaiResponseDTO.class);
         assert response != null;
         checkResponse(response, code);
         return JSON.parseObject(result, DateDTO.class);
+    }
+
+    private DcCompanyType resolveCompanyType(DateReportType reportDateType, String code) {
+        return companyTypeCache.computeIfAbsent(code, stockCode -> {
+            for (DcCompanyType companyType : DcCompanyType.values()) {
+                DateDTO dateDTO = getDates(reportDateType, stockCode, companyType);
+                if (dateDTO != null && !CollectionUtils.isEmpty(dateDTO.getData())) {
+                    return companyType;
+                }
+            }
+            return DcCompanyType.GENERAL;
+        });
+    }
+
+    private DcCompanyType resolveCompanyType(ReportDateType reportDateType, String code) {
+        DateReportType dateReportType = ReportDateType.ANNUAL.equals(reportDateType) ? DateReportType.ANNUAL
+                                                                                     : DateReportType.DEFAULT;
+        return resolveCompanyType(dateReportType, code);
     }
 
     /**
@@ -246,7 +277,8 @@ public class DcService {
     public List<CashFlowDetailDTO> findXjll(DateDTO dateVO, ReportDateType reportDateType, ReportType reportType,
                                             String code) {
         // 现金流量
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/xjllbAjaxNew?companyType=4&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        String url = F10_BASE_URL + "xjllbAjaxNew?companyType=%s&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
         List<CashFlowDetailDTO> list = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (int i = 0; i < dateVO.getData().size(); i++) {
@@ -254,7 +286,7 @@ public class DcService {
             String lastDate = DateUtil.formatTime(date.getReportDate(), "yyyy-MM-dd");
             dates.add(lastDate);
             if (dates.size() == 5) {
-                String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+                String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                                   StringUtils.join(dates, "%2C"), code);
                 List<CashFlowDetailDTO> cashFlowDetails = getRequest(requestUrl, CashFlowDetailDTO.class);
                 if (CollectionUtils.isEmpty(cashFlowDetails)) {
@@ -265,7 +297,7 @@ public class DcService {
                 continue;
             }
             if ((i + 1) == dateVO.getData().size()) {
-                String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+                String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                                   StringUtils.join(dates, "%2C"), code);
                 List<CashFlowDetailDTO> cashFlowDetails = getRequest(requestUrl, CashFlowDetailDTO.class);
                 if (CollectionUtils.isEmpty(cashFlowDetails)) {
@@ -291,7 +323,8 @@ public class DcService {
             return Collections.emptyList();
         }
         // 利润表
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/lrbAjaxNew?companyType=4&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        String url = F10_BASE_URL + "lrbAjaxNew?companyType=%s&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
         List<OperateProfitDetailDTO> list = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (int i = 0; i < dateVO.getData().size(); i++) {
@@ -299,12 +332,12 @@ public class DcService {
             String lastDate = DateUtil.formatTime(date.getReportDate(), "yyyy-MM-dd");
             dates.add(lastDate);
             if (dates.size() == 5) {
-                getLrUrl(code, reportDateType, reportType, url, list, dates);
+                getLrUrl(code, companyType, reportDateType, reportType, url, list, dates);
                 dates.clear();
                 continue;
             }
             if ((i + 1) == dateVO.getData().size()) {
-                getLrUrl(code, reportDateType, reportType, url, list, dates);
+                getLrUrl(code, companyType, reportDateType, reportType, url, list, dates);
             }
         }
         return list;
@@ -323,9 +356,9 @@ public class DcService {
         return findLr(defaultDate, code, dateType.getReportDateType(), reportType);
     }
 
-    private void getLrUrl(String code, ReportDateType reportDateType, ReportType reportType, String url,
+    private void getLrUrl(String code, DcCompanyType companyType, ReportDateType reportDateType, ReportType reportType, String url,
                           List<OperateProfitDetailDTO> list, List<String> dates) {
-        String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+        String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                           StringUtils.join(dates, "%2C"), code);
         List<OperateProfitDetailDTO> operateProfitDetails = getRequest(requestUrl, OperateProfitDetailDTO.class);
         if (CollectionUtils.isEmpty(operateProfitDetails)) {
@@ -345,7 +378,8 @@ public class DcService {
                                                       ReportType reportType) {
 
         // 利润表
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/lrbAjaxNew?companyType=4&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        String url = F10_BASE_URL + "lrbAjaxNew?companyType=%s&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
         List<OperateProfitReportDTO> list = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (int i = 0; i < dateVO.getData().size(); i++) {
@@ -353,7 +387,7 @@ public class DcService {
             String lastDate = DateUtil.formatTime(date.getReportDate(), "yyyy-MM-dd");
             dates.add(lastDate);
             if (dates.size() == 5) {
-                String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+                String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                                   StringUtils.join(dates, "%2C"), code);
                 List<OperateProfitReportDTO> operateProfitDetails = getRequest(requestUrl,
                                                                                OperateProfitReportDTO.class);
@@ -368,7 +402,7 @@ public class DcService {
             }
 
             if (i + 1 == dateVO.getData().size()) {
-                String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+                String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                                   StringUtils.join(dates, "%2C"), code);
                 List<OperateProfitReportDTO> operateProfitDetails = getRequest(requestUrl,
                                                                                OperateProfitReportDTO.class);
@@ -389,7 +423,8 @@ public class DcService {
     public List<BalanceSheetDetailDTO> findZcfz(DateDTO dateVO, ReportDateType reportDateType, ReportType reportType,
                                                 String code) {
         // 资产负债
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/zcfzbAjaxNew?companyType=4&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        String url = F10_BASE_URL + "zcfzbAjaxNew?companyType=%s&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
         List<BalanceSheetDetailDTO> list = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (int i = 0; i < dateVO.getData().size(); i++) {
@@ -397,12 +432,12 @@ public class DcService {
             String lastDate = DateUtil.formatTime(date.getReportDate(), "yyyy-MM-dd");
             dates.add(lastDate);
             if (dates.size() == 5) {
-                getZcfzUrl(reportDateType, reportType, code, url, list, dates);
+                getZcfzUrl(companyType, reportDateType, reportType, code, url, list, dates);
                 dates.clear();
                 continue;
             }
             if ((i + 1) == dateVO.getData().size()) {
-                getZcfzUrl(reportDateType, reportType, code, url, list, dates);
+                getZcfzUrl(companyType, reportDateType, reportType, code, url, list, dates);
             }
         }
 
@@ -410,7 +445,7 @@ public class DcService {
     }
 
     /**
-     * example:http://f10.eastmoney.com/NewFinanceAnalysis/zcfzbAjaxNew?companyType=4&reportDateType=1&reportType=1&dates=2025-12-31%2C2024-12-31%2C2023-12-31%2C2022-12-31%2C2021-12-31&code=SH688016
+     * example:http://f10.eastmoney.com/NewFinanceAnalysis/zcfzbAjaxNew?companyType={companyType}&reportDateType=1&reportType=1&dates=2025-12-31%2C2024-12-31%2C2023-12-31%2C2022-12-31%2C2021-12-31&code=SH688016
      * 
      * @param reportDateType
      * @param reportType
@@ -419,9 +454,9 @@ public class DcService {
      * @param list
      * @param dates
      */
-    private void getZcfzUrl(ReportDateType reportDateType, ReportType reportType, String code, String url,
+    private void getZcfzUrl(DcCompanyType companyType, ReportDateType reportDateType, ReportType reportType, String code, String url,
                             List<BalanceSheetDetailDTO> list, List<String> dates) {
-        String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+        String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                           StringUtils.join(dates, "%2C"), code);
         List<BalanceSheetDetailDTO> balanceSheetDetails = getRequest(requestUrl, BalanceSheetDetailDTO.class);
         if (CollectionUtils.isEmpty(balanceSheetDetails)) {
@@ -438,7 +473,8 @@ public class DcService {
     List<BalanceSheetReportDTO> findZcfzReport(DateDTO dateVO, ReportDateType reportDateType, ReportType reportType,
                                                String code) {
         // 资产负债
-        String url = "http://f10.eastmoney.com/NewFinanceAnalysis/zcfzbAjaxNew?companyType=4&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        String url = F10_BASE_URL + "zcfzbAjaxNew?companyType=%s&reportDateType=%s&reportType=%s&dates=%s&code=%s";
+        DcCompanyType companyType = resolveCompanyType(reportDateType, code);
         List<BalanceSheetReportDTO> list = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (int i = 0; i < dateVO.getData().size(); i++) {
@@ -446,21 +482,21 @@ public class DcService {
             String lastDate = DateUtil.formatTime(date.getReportDate(), "yyyy-MM-dd");
             dates.add(lastDate);
             if (dates.size() == 5) {
-                getZcfzReportUrl(reportDateType, reportType, code, url, list, dates);
+                getZcfzReportUrl(companyType, reportDateType, reportType, code, url, list, dates);
                 dates.clear();
                 continue;
             }
             if ((i + 1) == dateVO.getData().size()) {
-                getZcfzReportUrl(reportDateType, reportType, code, url, list, dates);
+                getZcfzReportUrl(companyType, reportDateType, reportType, code, url, list, dates);
             }
         }
 
         return list;
     }
 
-    private void getZcfzReportUrl(ReportDateType reportDateType, ReportType reportType, String code, String url,
+    private void getZcfzReportUrl(DcCompanyType companyType, ReportDateType reportDateType, ReportType reportType, String code, String url,
                                   List<BalanceSheetReportDTO> list, List<String> dates) {
-        String requestUrl = String.format(url, reportDateType.getVal(), reportType.getVal(),
+        String requestUrl = String.format(url, companyType.getVal(), reportDateType.getVal(), reportType.getVal(),
                                           StringUtils.join(dates, "%2C"), code);
         List<BalanceSheetReportDTO> balanceSheetReports = getRequest(requestUrl, BalanceSheetReportDTO.class);
         if (CollectionUtils.isEmpty(balanceSheetReports)) {
